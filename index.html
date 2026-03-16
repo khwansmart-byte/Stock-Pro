@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stock Pro Cloud v18</title>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --p: #2563eb; --bg: #f0f4f8; --danger: #ef4444; --success: #10b981; --gray: #64748b; }
+        body { font-family: 'Prompt', sans-serif; background: var(--bg); padding: 15px; margin: 0; color: #1e293b; }
+        .card { max-width: 480px; margin: auto; background: white; padding: 25px; border-radius: 35px; box-shadow: 0 15px 50px rgba(0,0,0,0.1); }
+        
+        /* 🔥 กราฟจัดกึ่งกลางสมบูรณ์แบบ */
+        .chart-box { 
+            position: relative; 
+            height: 280px; 
+            width: 100%;
+            margin: 10px auto;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        #stockChart {
+            max-width: 280px !important;
+            max-height: 280px !important;
+        }
+
+        .chart-center { 
+            position: absolute; 
+            top: 50%; 
+            left: 50%; 
+            transform: translate(-50%, -45%); /* ขยับขึ้นเล็กน้อยให้ดูบาลานซ์ */
+            text-align: center;
+            pointer-events: none;
+            width: 100%;
+        }
+        .pct-text { font-size: 42px; font-weight: 800; color: var(--p); line-height: 1; margin: 0; }
+        .unit-text { font-size: 14px; color: var(--gray); font-weight: 500; margin-top: 5px; }
+
+        /* ส่วนประกอบอื่นๆ */
+        .alert-badge { background: #fee2e2; color: #b91c1c; padding: 12px; border-radius: 18px; font-size: 13px; margin-bottom: 20px; display: none; text-align: center; border: 1px solid #fecaca; }
+        .section-title { font-size: 14px; font-weight: bold; color: var(--gray); margin: 20px 0 10px 5px; display: block; }
+        select, input { width: 100%; padding: 16px; border: 2px solid #eef2f6; border-radius: 18px; font-size: 16px; box-sizing: border-box; background: #f8fafc; transition: 0.3s; margin-bottom: 15px; }
+        select:focus, input:focus { border-color: var(--p); background: white; outline: none; }
+        
+        .btn-group { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 5px; }
+        .btn { padding: 18px; border: none; border-radius: 18px; color: white; font-weight: bold; cursor: pointer; font-size: 16px; transition: 0.2s; display: flex; align-items: center; justify-content: center; }
+        .btn:active { transform: scale(0.95); }
+        
+        .admin-area { display: none; margin-top: 25px; padding-top: 20px; border-top: 2px dashed #e2e8f0; animation: fadeIn 0.4s; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        #loader { display:none; position: fixed; top: 25px; left: 50%; transform: translateX(-50%); background: var(--p); color: white; padding: 8px 25px; border-radius: 50px; z-index: 1000; font-size: 12px; font-weight: bold; box-shadow: 0 4px 15px rgba(37,99,235,0.4); }
+    </style>
+</head>
+<body>
+
+<div id="loader">🔄 กำลังอัปเดตข้อมูล...</div>
+
+<div class="card">
+    <div id="criticalAlert" class="alert-badge"></div>
+    
+    <h3 id="displayName" style="text-align:center; margin:0 0 5px 0; color:#1e293b; font-size: 20px;">เชื่อมต่อระบบ...</h3>
+
+    <div class="chart-box">
+        <canvas id="stockChart"></canvas>
+        <div class="chart-center">
+            <div id="pctDisplay" class="pct-text">0%</div>
+            <div id="qtyDisplay" class="unit-text">0 / 0</div>
+        </div>
+    </div>
+
+    <span class="section-title">📦 รายการอุปกรณ์</span>
+    <select id="mainSelect" onchange="updateDisplay()"></select>
+    
+    <span class="section-title">🔢 จำนวนที่ต้องการดำเนินการ</span>
+    <input type="number" id="inputQty" placeholder="ระบุจำนวน..." inputmode="numeric">
+
+    <div class="btn-group">
+        <button class="btn" style="background:var(--danger);" onclick="process('เบิกออก')">📤 เบิกออก</button>
+        <button class="btn" style="background:var(--gray);" onclick="askAdmin()">🔒 เติมสต็อก</button>
+    </div>
+
+    <div id="adminPanel" class="admin-area">
+        <div style="font-size: 14px; font-weight: bold; color: var(--success); margin-bottom: 10px;">🔑 โหมดเจ้าหน้าที่</div>
+        <div id="refillHint" style="font-size: 13px; color: var(--p); margin-bottom: 15px; font-weight: 600; background: #e0f2fe; padding: 10px; border-radius: 12px; text-align: center;"></div>
+        <button class="btn" style="background:var(--success); width: 100%;" onclick="process('เติมของ')">📥 บันทึกการเติมสต็อก</button>
+        <p style="font-size: 11px; color: var(--gray); text-align: center; margin-top: 10px;">*หากไม่ใส่จำนวน ระบบจะเติมให้เต็ม 100% อัตโนมัติ</p>
+    </div>
+</div>
+
+<script>
+    // ⚠️ แก้ไข URL ของคุณที่นี่
+    const API_URL = "https://script.google.com/macros/s/AKfycbz68rxnvqoAycmGUOnX30v05GvQkHtSkN6Cxgvg4WLpamHjUEYq4a6VNwDfYXEym-7JZA/exec"; 
+    const PASS = "1234"; 
+
+    let inventory = [];
+    let chartObj = null;
+
+    async function sync() {
+        if(API_URL.includes("วาง_WEB_APP")) return;
+        document.getElementById('loader').style.display = 'block';
+        try {
+            const res = await fetch(API_URL);
+            inventory = await res.json();
+            const sel = document.getElementById('mainSelect');
+            const currentVal = sel.value;
+            sel.innerHTML = inventory.map(i => `<option value="${i.name}">${i.name}</option>`).join('');
+            if(currentVal) sel.value = currentVal;
+            checkLow();
+            updateDisplay();
+        } catch(e) { console.error(e); }
+        document.getElementById('loader').style.display = 'none';
+    }
+
+    function updateDisplay() {
+        const item = inventory.find(i => i.name === document.getElementById('mainSelect').value);
+        if(!item) return;
+
+        const current = Number(item.current);
+        const total = Number(item.total);
+        const pct = Math.round((current / total) * 100);
+        const color = pct < 20 ? '#ef4444' : (pct < 50 ? '#f59e0b' : '#2563eb');
+
+        document.getElementById('displayName').innerText = item.name;
+        document.getElementById('pctDisplay').innerText = pct + "%";
+        document.getElementById('pctDisplay').style.color = color;
+        document.getElementById('qtyDisplay').innerText = `${current} / ${total} ${item.unit}`;
+        
+        const gap = total - current;
+        document.getElementById('refillHint').innerText = gap > 0 ? `✨ โอนเพิ่มอีก ${gap} ${item.unit} เพื่อให้เต็ม 100%` : "✅ สต็อกเต็ม 100% แล้ว";
+
+        const ctx = document.getElementById('stockChart').getContext('2d');
+        if(chartObj) chartObj.destroy();
+        
+        chartObj = new Chart(ctx, {
+            type: 'doughnut',
+            data: { 
+                datasets: [{ 
+                    data: [current, Math.max(0, total - current)], 
+                    backgroundColor: [color, '#f1f5f9'], 
+                    borderWidth: 0, 
+                    borderRadius: 20 
+                }] 
+            },
+            options: { 
+                cutout: '82%', 
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false }, tooltip: { enabled: false } }, 
+                animation: { duration: 1000, easing: 'easeOutQuart' } 
+            }
+        });
+    }
+
+    function checkLow() {
+        const low = inventory.filter(i => (i.current/i.total) < 0.2);
+        const el = document.getElementById('criticalAlert');
+        if(low.length > 0) {
+            el.style.display = 'block';
+            el.innerHTML = `⚠️ <b>ของใกล้หมด:</b> ${low.map(i => i.name).join(', ')}`;
+        } else { el.style.display = 'none'; }
+    }
+
+    function askAdmin() {
+        if(prompt("กรุณาใส่รหัสผ่านเจ้าหน้าที่:") === PASS) {
+            document.getElementById('adminPanel').style.display = 'block';
+            window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+        } else { alert("รหัสผ่านไม่ถูกต้อง"); }
+    }
+
+    async function process(type) {
+        const name = document.getElementById('mainSelect').value;
+        const item = inventory.find(i => i.name === name);
+        let qty = Number(document.getElementById('inputQty').value);
+
+        if(type === 'เติมของ' && qty === 0) {
+            qty = item.total - item.current;
+        }
+
+        if(qty <= 0) return alert("กรุณาระบุจำนวนที่ต้องการดำเนินการ");
+
+        // Optimistic UI (Update ทันทีเพื่อให้ดูเร็ว)
+        const idx = inventory.findIndex(i => i.name === name);
+        if(type === 'เบิกออก') inventory[idx].current -= qty;
+        else inventory[idx].current += qty;
+        updateDisplay();
+
+        document.getElementById('loader').style.display = 'block';
+        fetch(API_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ name, qty, type }) })
+        .then(() => {
+            setTimeout(() => {
+                document.getElementById('inputQty').value = '';
+                document.getElementById('adminPanel').style.display = 'none';
+                sync();
+                alert(type + " เรียบร้อยแล้ว!");
+            }, 1000);
+        });
+    }
+
+    sync();
+</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+{
+  "short_name": "StockPro",
+  "name": "Stock Pro Cloud v18",
+  "description": "ระบบจัดการสต็อกอัจฉริยะ พร้อมกราฟวงกลมและโหมดเจ้าหน้าที่",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2649/2649223.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2649/2649223.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    }
+  ],
+  "start_url": "./index.html",
+  "display": "standalone",
+  "theme_color": "#2563eb",
+  "background_color": "#f0f4f8",
+  "orientation": "portrait",
+  "scope": "./"
+}
